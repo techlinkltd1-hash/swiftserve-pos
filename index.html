@@ -194,6 +194,9 @@
       .btn-ghost { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); }
       .btn-green { background: var(--green); color: #fff; }
       .btn-sm { min-height: 38px; padding: 8px 12px; font-size: 13px; border-radius: 9px; }
+      .btn-danger { background: var(--red); color: #fff; }
+      .fresh-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+      .fresh-actions .btn { flex: 1 1 220px; }
       .clear-link { background: none; border: 0; color: var(--red); font-weight: 600; font-size: 13px; padding: 6px; min-height: 36px; }
 
       /* ---------- Kitchen ---------- */
@@ -732,6 +735,15 @@
             </form>
             <div id="userList"></div>
           </div>
+          <div class="panel panel-pad" style="margin-top:16px">
+            <h3>Start fresh</h3>
+            <p style="color:var(--muted);font-size:14px;margin:0">This app comes with demo data — a sample menu, orders, sales and stock — so you can practise. When you are ready to run your own business, erase the demo data here. Staff sign-ins and PINs are kept, so nobody gets locked out. <b>Erased data cannot be brought back.</b></p>
+            <div class="fresh-actions">
+              <button class="btn btn-ghost" id="eraseKeepMenu" type="button">Erase demo data (keep menu)</button>
+              <button class="btn btn-danger" id="eraseAll" type="button">Erase everything (including menu)</button>
+            </div>
+            <p style="color:var(--muted);font-size:13px;margin:12px 0 0">After erasing, change the staff names and PINs above to your own people.</p>
+          </div>
         </section>
       </main>
     </div>
@@ -1034,6 +1046,10 @@
       }
       function renderMenuGrid() {
         var items = MENU.filter(function (m) { return selCat === "All" || m.cat === selCat; });
+        if (!items.length) {
+          $("menuGrid").innerHTML = '<div class="empty-note">' + (MENU.length ? "No dishes in this category yet." : "No menu items yet. Add your dishes under Menu, then they will appear here.") + "</div>";
+          return;
+        }
         $("menuGrid").innerHTML = items.map(function (m) {
           var q = cartQty(m.id);
           var block = dishBlocker(m);
@@ -1059,6 +1075,7 @@
         return cart.reduce(function (a, l) { var m = menuItem(l.id); return a + (m ? m.price * l.qty : 0); }, 0);
       }
       function renderCart() {
+        cart = cart.filter(function (l) { return menuItem(l.id); });
         var box = $("cartLines");
         if (!cart.length) {
           box.innerHTML = '<div class="cart-empty">Nothing added yet.<br />Tap a dish to start the order.</div>';
@@ -1437,7 +1454,7 @@
               + '<button class="del-btn" data-del="' + m.id + '" aria-label="Delete ' + esc(m.name) + '">×</button></div>';
           }).join("");
         });
-        $("mgrList").innerHTML = html;
+        $("mgrList").innerHTML = html || '<div class="empty-note">No menu items yet. Add your first dish with the form above.</div>';
         $("mgrList").querySelectorAll("[data-price]").forEach(function (inp) {
           inp.addEventListener("change", function () {
             var m = menuItem(+inp.getAttribute("data-price"));
@@ -1751,6 +1768,40 @@
         renderUsers(); renderStaffList();
         toast(name + " added — they can sign in now");
       });
+
+      /* ================= Start fresh (erase demo data) =================
+         The app ships with demo data for practice. The Admin can erase
+         it and start with a clean system. Staff sign-ins and PINs are
+         never touched, so nobody gets locked out. In server mode the
+         erased state is saved by renderAll/maybeSave and other devices
+         pick it up on their next poll. */
+      function eraseDemoData(includeMenu) {
+        if (!session || session.role !== "admin") { toast("Only the Admin can erase data"); return; }
+        var msg = includeMenu
+          ? "Erase EVERYTHING — all orders, sales, stock, restock history AND the whole menu?\n\nStaff sign-ins and PINs are kept. This cannot be undone."
+          : "Erase the demo data — all orders, sales, stock levels and restock history?\n\nThe menu and staff sign-ins are kept. This cannot be undone.";
+        if (!confirm(msg)) return;
+        orders = [];
+        sales = [];
+        RESTOCKS = [];
+        HISTORY = [];
+        STOCK.forEach(function (s) { s.initial = 0; s.preUsed = 0; });
+        orderSeq = 1;
+        cart = [];
+        billNo = null; billDiscount = 0; billSplit = 1;
+        if (includeMenu) {
+          MENU = [];
+          COSTS = {};
+          RECIPES = {};
+          nextMenuId = 1;
+        }
+        renderAll();
+        toast(includeMenu
+          ? "Everything erased — add your own menu under Menu, then change staff names and PINs above"
+          : "Demo data erased — you are starting fresh. Change staff names and PINs above to your own people");
+      }
+      $("eraseKeepMenu").addEventListener("click", function () { eraseDemoData(false); });
+      $("eraseAll").addEventListener("click", function () { eraseDemoData(true); });
 
       function renderStaffList() {
         $("staffList").innerHTML = USERS.map(function (u) {
